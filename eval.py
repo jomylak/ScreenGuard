@@ -1,4 +1,4 @@
-"""Evaluate word list + models; write results.md. Usage: python eval.py"""
+"""Evaluate word list + models; write results/results.md. Usage: python eval.py"""
 import json
 import random
 import time
@@ -113,6 +113,6 @@ for label, r in results.items():
     md.append(f"| {label} | " + " | ".join(f"{f(r[k]['f1'])} / {f(r[k]['fpr'])}" for k in ext) + " |")
 md += ["", "## Latency (ms per message, `aug_norm` model, fp16 on GPU / fp32 on CPU)", "", "| Setting | ms/message |", "|---|---|"]
 md += [f"| {k} | {v:.2f} |" for k, v in lat.items()]
-open("results.md", "w").write("\n".join(md) + "\n")
-json.dump({"results": results, "latency": lat}, open("results.json", "w"), indent=1)
-print("wrote results.md")
+open("results/results.md", "w").write("\n".join(md) + "\n")
+json.dump({"results": results, "latency": lat}, open("results/results.json", "w"), indent=1)
+print("wrote results/results.md")

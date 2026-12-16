@@ -1,4 +1,4 @@
-"""Models-only eval on Jigsaw+VIPER at graded corruption levels. Writes viper_levels.md"""
+"""Models-only eval on Jigsaw+VIPER at graded corruption levels. Writes results/viper_levels.md"""
 import torch
 from datasets import load_dataset
 from sklearn.metrics import f1_score
@@ -32,4 +32,4 @@ for gen in ["eces", "dces", "legit"]:
             cells.append(f"{f1_score(gold, p, zero_division=0):.3f} / {sum(p) / len(p):.2f}")
         rows.append(f"| {gen} | {lvl}% | " + " | ".join(cells) + " |")
         print(rows[-1], flush=True)
-open("viper_levels.md", "w").write("# Jigsaw+VIPER by corruption level\n\nF1 and the fraction of rows predicted toxic (true toxic rate is ~9%; a rate near 1.0 or 0.0 means the model gave up).\n\n" + "\n".join(rows) + "\n")
+open("results/viper_levels.md", "w").write("# Jigsaw+VIPER by corruption level\n\nF1 and the fraction of rows predicted toxic (true toxic rate is ~9%; a rate near 1.0 or 0.0 means the model gave up).\n\n" + "\n".join(rows) + "\n")
