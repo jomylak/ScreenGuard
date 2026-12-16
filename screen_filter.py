@@ -83,6 +83,42 @@ def flag_boxes(lines, preds, pad=2):
     return [(x0 - pad, y0 - pad, x1 + pad, y1 + pad) for (_, (x0, y0, x1, y1)), p in zip(lines, preds) if p == 1]
 
 
+class Line(str):
+    """OCR'd message text. cont=True: no "Name:" prefix, so (in a chat where most lines have one) a wrapped continuation of the message above.
+    A str subclass so (text, box) tuples keep working everywhere."""
+    cont = False
+
+
+MAX_GROUP = 4  # lines per message; stops a prefix-less screen from chaining into one blob
+
+
+def group_preds(lines, classify, cache, join=True):
+    """lines [(text, box)] -> 0/1 per line. A continuation line directly under the previous one (gap < 1 line height) is joined to it,
+    the joined message is classified once, and every line of the message gets that prediction (so all its lines are masked).
+    shortcut: wraps are detected by vertical adjacency + missing prefix only; indented/bulleted wraps with their own prefix are not."""
+    order = sorted(range(len(lines)), key=lambda i: lines[i][1][1])
+    groups, cur = [], None
+    for i in order:
+        t, b = lines[i]
+        if join and cur is not None and getattr(t, "cont", False) and len(cur) < MAX_GROUP:
+            pb = lines[cur[-1]][1]
+            if b[1] - pb[3] < pb[3] - pb[1]:
+                cur.append(i)
+                continue
+        cur = [i]
+        groups.append(cur)
+    texts = [" ".join(lines[i][0] for i in g) for g in groups]
+    if len(cache) > 2000:
+        cache.clear()
+    need = [t for t in dict.fromkeys(texts) if t not in cache]
+    cache.update(zip(need, classify(need)))
+    preds = [0] * len(lines)
+    for g, t in zip(groups, texts):
+        for i in g:
+            preds[i] = cache[t]
+    return preds
+
+
 def percentiles(xs):
     xs = sorted(xs)
     return statistics.median(xs), xs[min(len(xs) - 1, int(0.95 * len(xs)))]
@@ -153,7 +189,17 @@ def load_ocr(side=1280, strip_prefix=True, merge=True):
                   [(w, int(bb[0][0]), int(bb[1][0])) for w, _, bb in ws]) for t, b, ws in zip(r.txts, r.boxes, wr) if t.strip()]
         if merge:
             items = merge_rows(items)
-        return [split_line(*i) if strip_prefix else i[:2] for i in items]
+        out = [split_line(*i) if strip_prefix else i[:2] for i in items]
+        if not strip_prefix:
+            return out
+        pref = [bool(PREFIX.match(i[0])) for i in items]
+        wrapped_chat = sum(pref) * 2 >= len(pref)  # only a chat-like frame (most lines prefixed) has continuation lines
+        res = []
+        for (t, b), p in zip(out, pref):
+            ln = Line(t)
+            ln.cont = wrapped_chat and not p
+            res.append((ln, b))
+        return res
 
     return read
 
@@ -167,8 +213,9 @@ class Screener:
     All boxes are in the coordinates of the frame captured at t_cap; vy (px/s, negative = up) lets a display shift them to "now".
     """
 
-    def __init__(self, ocr, classify, diff_frac=0.02, strip=0.25, full_every=3, max_skip_s=1.0):
+    def __init__(self, ocr, classify, diff_frac=0.02, strip=0.25, full_every=3, max_skip_s=1.0, group=True):
         self.ocr, self.classify, self.diff_frac, self.strip, self.full_every, self.max_skip_s = ocr, classify, diff_frac, strip, full_every, max_skip_s
+        self.group, self.cache = group, {}  # group: classify wrapped messages as one unit (False = old per-line behaviour)
         self.prev = self.prev_t = self.state = None
         self.vy, self.n, self.last_t = 0.0, 0, 0.0
 
@@ -193,15 +240,12 @@ class Screener:
             fresh = [(t, (b[0], b[1] + ys, b[2], b[3] + ys)) for t, b in self.ocr(frame_bgr[ys:])]
             fresh = [(t, b) for t, b in fresh if b[1] >= ys + 3]  # a line cut by the crop is read from the carried-over result instead
             dy = self.vy * (t_cap - self.state["t"])
-            old = [(l, p) for l, p in zip(self.state["lines"], self.state["preds"]) if l[1][1] + dy < ys + 3 and l[1][3] + dy > 0]
-            old = [((t, (b[0], round(b[1] + dy), b[2], round(b[3] + dy))), p) for (t, b), p in old]
-            t1 = time.perf_counter()
-            fp = self.classify([t for t, _ in fresh])
-            lines, preds = [l for l, _ in old] + fresh, [p for _, p in old] + list(fp)
+            old = [l for l in self.state["lines"] if l[1][1] + dy < ys + 3 and l[1][3] + dy > 0]
+            lines = [(t, (b[0], round(b[1] + dy), b[2], round(b[3] + dy))) for t, b in old] + fresh
         else:
             lines = self.ocr(frame_bgr)
-            t1 = time.perf_counter()
-            preds = self.classify([t for t, _ in lines])
+        t1 = time.perf_counter()
+        preds = group_preds(lines, self.classify, self.cache, self.group)  # cached by message text, so carried-over lines cost nothing
         t2 = time.perf_counter()
         boxes = flag_boxes(lines, preds)
         t3 = time.perf_counter()
@@ -344,6 +388,19 @@ def selfcheck():
     state["y"] = 100  # nothing moved; second frame is strip-only (strip starts at y=150): "new line" at 140 is above it -> carried over
     o2 = sc.process(frame, t_cap=0.1)
     assert o2["partial"] and len(o2["lines"]) == 2 and o2["boxes"] == o1["boxes"], o2
+    # wrapped messages: continuation lines join the message above and share its prediction; unrelated lines stay separate
+    def mk(t, y, cont):
+        ln = Line(t)
+        ln.cont = cont
+        return ln, (0, y, 100, y + 20)
+
+    seen = []
+    cl = lambda ts: [seen.append(t) or int("kill" in t and "you" in t) for t in ts]
+    wrapped = [mk("i will kill", 0, False), mk("you tonight", 22, True), mk("gg wp", 44, False), mk("kill the boss", 66, False)]
+    assert group_preds(wrapped, cl, {}) == [1, 1, 0, 0] and "i will kill you tonight" in seen
+    assert group_preds(wrapped, cl, {}, join=False) == [0, 0, 0, 0]  # old per-line behaviour misses the split threat
+    assert group_preds([mk("kill", 0, False), mk("you", 80, True)], cl, {}) == [0, 0]  # far apart: not a continuation
+    assert group_preds([mk("a", 0, True), mk("b", 22, True), mk("c", 44, True), mk("d", 66, True), mk("e", 88, True)], lambda ts: [len(t) for t in ts], {}) == [7, 7, 7, 7, 1]  # MAX_GROUP
     print("selfcheck ok")
 
 
