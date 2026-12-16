@@ -77,14 +77,43 @@ def weird_spacing(text, rng):
     return rng.choice([spaced, repeated, symbols])(text, rng)
 
 
-def normalize(text):
-    """NFKC + strip zero-width/format chars. Note: NFKC does NOT map Cyrillic homoglyphs to Latin."""
+def normalize_v1(text):
+    """Old behaviour (NFKC + strip Cf chars); reproduces pre-v3 '+ normalize' rows."""
     text = unicodedata.normalize("NFKC", text)
     return "".join(c for c in text if unicodedata.category(c) != "Cf")
+
+
+# Cyrillic/Greek lookalikes -> Latin (covers HOMO plus common extras). Applied after NFKC, so fullwidth etc. are already Latin.
+_CONF = {}
+for _lat, _chars in {
+    "a": "аα", "b": "ьβ", "c": "сϲ", "e": "еε", "h": "н", "i": "ііιı", "j": "ј", "k": "кκ", "m": "м", "n": "пη", "o": "оοσ",
+    "p": "рρ", "s": "ѕ", "t": "тτ", "u": "υц", "v": "νѵ", "x": "хχ", "y": "уγ", "w": "ԝ", "d": "ԁ", "g": "ɡ", "l": "ӏ",
+    "A": "АΑ", "B": "ВΒ", "C": "СϹ", "E": "ЕΕ", "H": "НΗ", "I": "ІΙ", "J": "Ј", "K": "КΚ", "M": "МΜ", "N": "Ν", "O": "ОΟ",
+    "P": "РΡ", "S": "Ѕ", "T": "ТΤ", "X": "ХΧ", "Y": "УΥ", "Z": "Ζ",
+}.items():
+    _CONF.update({c: _lat for c in _chars})
+_CONF_TBL = str.maketrans(_CONF)
+
+
+def normalize(text):
+    """v2: NFKC, drop format chars (zero-width), accent-fold (NFKD, drop combining marks), map Cyrillic/Greek lookalikes to Latin."""
+    text = unicodedata.normalize("NFKC", text)
+    text = "".join(c for c in text if unicodedata.category(c) != "Cf")
+    text = text.translate(_CONF_TBL)
+    text = unicodedata.normalize("NFKD", text)
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    return unicodedata.normalize("NFC", text.translate(_CONF_TBL))  # 2nd pass: NFKD can expose new lookalikes
 
 
 if __name__ == "__main__":
     rng = random.Random(0)
     for _ in range(6):
         print(evade("you are such an idiot and a loser", rng))
-    assert normalize("i​d​i​o​t") == "idiot"
+    assert normalize("i\u200bd\u200bi\u200bo\u200bt") == "idiot"
+    assert normalize("\u0456d\u0456\u043et") == "idiot"  # Cyrillic i,i,o
+    assert normalize("\u00efd\u00ed\u00f4t \u00e9\u00e8 \u00f1") == "idiot ee n"  # accents
+    assert normalize("s\u0442\u03c5p\u0456d") == "stupid"  # Cyrillic/Greek mix
+    assert normalize("\uff49\uff44\uff49\uff4f\uff54") == "idiot"  # fullwidth
+    assert normalize("caf\u00e9 \u2019ok\u2019") == "cafe \u2019ok\u2019" and normalize("hello world") == "hello world"
+    assert normalize_v1("\u00ef") == "\u00ef"
+    print("normalize asserts ok")
