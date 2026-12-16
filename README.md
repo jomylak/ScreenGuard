@@ -5,9 +5,11 @@ A toxic-chat classifier built to catch what word-list filters miss: filter-evasi
 **Status:** classifier trained and evaluated; screen layer built and benchmarked on a synthetic chat feed. **Not yet tested:** real screen capture (`mss`), the click-through overlay on a real display, and Windows. No real Roblox chat is used anywhere (see [PROJECT.md](PROJECT.md)).
 
 ## Demo
-![demo](demo.gif)
+![demo](demo_side_by_side.gif)
 
-[`demo.mp4`](demo.mp4) is a 45 s recording of `demo_chat.py`: raw feed on the left, filtered feed on the right. Synthetic chat only. The GIF is a short, choppy sample of the benchmark run.
+Left: the raw feed (what players see). Right: the same messages after OCR + classifier, with flagged lines blacked out. Synthetic chat only, recorded from `demo_chat.py` on a GPU that was otherwise idle.
+
+[`demo.mp4`](demo.mp4) is the full-speed 40 s recording (30 fps); the GIF above is a 16 s, 10 fps excerpt of it. In this recording the mask appeared a median 290 ms after a line showed up (p95 1.7 s, n = 34 masked lines), and one line took 13.9 s. 34 of 61 lines were blocked. Some toxic lines stay unmasked (for example, obfuscated threats such as "i know wher3 y0u live"), and that is visible in the video.
 
 ## Results
 Every number below is copied from a results file. Full tables with confidence intervals are in [`results_v3.md`](results_v3.md); screen layer in [`results_screen.md`](results_screen.md); wrapped messages in [`results_wrapped.md`](results_wrapped.md).
