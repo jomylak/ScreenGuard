@@ -1,0 +1,11 @@
+# Screen layer venv (separate from requirements.txt). Windows: use the CUDA or CPU torch wheel you prefer.
+torch==2.15.0
+transformers==5.27.1
+rapidocr==3.10.1
+onnxruntime==1.32.0  # CPU fallback when torch has no CUDA
+mss==10.2.0
+opencv-python-headless==5.1.0.95
+PyQt6==6.12.1
+pillow
+imageio
+imageio-ffmpeg  # demo_chat.py --record (H.264 MP4)
