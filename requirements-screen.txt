@@ -7,3 +7,5 @@ mss==10.2.0
 opencv-python-headless==5.1.0.95
 PyQt6==6.12.1
 pillow
+imageio
+imageio-ffmpeg  # demo_chat.py --record (H.264 MP4)
