@@ -1,5 +1,5 @@
 """Watchable demo: two-pane synthetic chat. Left = raw feed, right = filtered feed (flagged lines blacked out by the window itself).
-The filter pipeline (render right pane -> RapidOCR -> classifier) runs in a background thread at ~5 fps; masks are anchored to
+The filter pipeline (render right pane -> RapidOCR -> classifier) runs in a background thread at up to 10 fps; masks are anchored to
 message ids (OCR box y at capture time -> id) so they scroll with the line. No mss, no click-through overlay. Synthetic data only.
 
   .venv-screen/bin/python demo_chat.py --model checkpoints/aug_norm                         # live
@@ -143,7 +143,7 @@ class Demo(QtWidgets.QWidget):
         p.end()
 
 
-def pipeline_loop(win, process, stop, pipe_fps=5):
+def pipeline_loop(win, process, stop, pipe_fps=10):
     holder = dict(ev=threading.Event())
     while not stop.is_set():
         t0 = time.time()
@@ -151,9 +151,9 @@ def pipeline_loop(win, process, stop, pipe_fps=5):
         QtCore.QMetaObject.invokeMethod(win, "snapshot", QtCore.Qt.ConnectionType.QueuedConnection, QtCore.Q_ARG(object, holder))
         if not holder["ev"].wait(2):
             continue
-        out = process(holder["frame"])
+        out = process(holder["frame"], 0.0, holder["t"])
         found = map_boxes(out["boxes"], holder["snap"])
-        ms = out["timings"]["ocr"] + out["timings"]["classify"]
+        ms = out["timings"]["ocr"] + out["timings"]["classify"]  # strip-only frames are ~3x cheaper than full ones
         win.found.emit(found, ms)
         stop.wait(max(0, 1 / pipe_fps - (time.time() - t0)))
 
@@ -177,7 +177,7 @@ def main():
     if a.selfcheck:
         return selfcheck()
     import screen_filter as sf
-    scr = sf.Screener(sf.load_ocr(), sf.load_classifier(a.model), diff_frac=0.0)  # diff skip off: scrolling text barely moves pixels
+    scr = sf.Screener(sf.load_ocr(), sf.load_classifier(a.model), diff_frac=0.0)  # diff skip off here (constant scroll); the live loop uses the strip-aware diff + 1 s max skip
     scr.process(np.zeros((PH, PW, 3), np.uint8))  # warm-up
     app = QtWidgets.QApplication([])
     win = Demo(a.rate, a.seed)
