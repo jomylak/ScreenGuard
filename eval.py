@@ -15,7 +15,8 @@ load = lambda n: [json.loads(l) for l in open(f"data/{n}.jsonl")]
 test, hn = load("test"), load("hardneg_test")
 rng = random.Random(SEED)
 evaded = [{**r, "text": evade(r["text"], rng) if r["label"] == 1 else r["text"]} for r in test]
-sets = {"clean": test, "evaded": evaded, "hardneg": hn}
+evaded_sym = [{**r, "text": evade(r["text"], rng)} for r in test]  # both classes perturbed: no "weird text = toxic" shortcut
+sets = {"clean": test, "evaded": evaded, "evaded_sym": evaded_sym, "hardneg": hn}
 
 # --- independent sets (never trained on, different generators/domains) ---
 from datasets import load_dataset
@@ -80,8 +81,9 @@ def latency(pred_fn, dev, texts, bs, n_batches=20):
 
 
 configs = [("Word list (better-profanity)", None, False), ("Plain model", "plain", False),
-           ("Plain model + normalize", "plain", True), ("Augmented model", "aug", False),
-           ("Augmented model + normalize", "aug", True), ("Augmented (trained w/ normalize) + normalize", "aug_norm", True)]
+           ("Plain model + normalize", "plain", True), ("Augmented model, toxic-only perturbation (v1)", "aug_asym", False), ("Augmented model", "aug", False),
+           ("Augmented model + normalize", "aug", True), ("Augmented (trained w/ normalize) + normalize", "aug_norm", True),
+           ("Aug (v1, toxic-only) trained w/ normalize + normalize", "aug_norm_asym", True)]
 results = {}
 for label, ckpt, norm in configs:
     results[label] = score(wordlist if ckpt is None else make_model(ckpt, norm), label)
@@ -98,11 +100,11 @@ lat["wordlist bs=1 cpu"] = latency(lambda t, bs: wordlist(t), "cpu", texts, 1, 2
 
 f = lambda x: f"{x:.3f}"
 md = ["# Results", "", f"Test set: {len(test)} Civil Comments rows (balanced). Evaded set: same rows, 1-2 random perturbations on every toxic row. "
-      f"Hard-negative set: {len(hn)} gaming phrases (templates never seen in training), all non-toxic.", "",
-      "| Model | Clean P | Clean R | Clean F1 | Evaded P | Evaded R | Evaded F1 | Hard-neg FPR |", "|---|---|---|---|---|---|---|---|"]
+      f"Sym-evaded set: 1-2 perturbations on EVERY row (both classes), so perturbation is not a label cue. Hard-negative set: {len(hn)} gaming phrases (templates never seen in training), all non-toxic.", "",
+      "| Model | Clean P | Clean R | Clean F1 | Evaded P | Evaded R | Evaded F1 | Sym-evaded F1 | Sym-evaded FPR | Hard-neg FPR |", "|---|---|---|---|---|---|---|---|---|---|"]
 for label, r in results.items():
     md.append(f"| {label} | {f(r['clean']['p'])} | {f(r['clean']['r'])} | {f(r['clean']['f1'])} | {f(r['evaded']['p'])} | "
-              f"{f(r['evaded']['r'])} | {f(r['evaded']['f1'])} | {f(r['hardneg']['fpr'])} |")
+              f"{f(r['evaded']['r'])} | {f(r['evaded']['f1'])} | {f(r['evaded_sym']['f1'])} | {f(r['evaded_sym']['fpr'])} | {f(r['hardneg']['fpr'])} |")
 md += ["", "## Independent sets (no retraining; F1, plus false-positive rate on non-toxic rows)", "",
        "Gaming = 140 hand-written lines (100 benign, 40 toxic). OLID = tweets. ToxiGen = implicit hate (toxicity_human >= 3). "
        "Jigsaw+VIPER/LEGIT = Jigsaw comments perturbed by third-party generators (100% corrupted).", "",

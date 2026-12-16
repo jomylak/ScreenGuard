@@ -14,7 +14,7 @@ from evade import evade, normalize, weird_spacing
 MODEL = "distilroberta-base"
 ap = argparse.ArgumentParser()
 ap.add_argument("--name", required=True)
-ap.add_argument("--augment", action="store_true", help="perturb ~30%% of toxic train rows + weird-spacing benign negatives")
+ap.add_argument("--augment", action="store_true", help="perturb ~30%% of toxic AND benign train rows + weird-spacing benign negatives")
 ap.add_argument("--normalize", action="store_true", help="NFKC + strip zero-width before tokenizing")
 ap.add_argument("--batch", type=int, default=32)  # drop to 16 if VRAM runs out
 ap.add_argument("--epochs", type=int, default=2)
@@ -31,7 +31,8 @@ train, val = load("train"), load("val")
 if args.augment:
     benign = [r for r in train if r["label"] == 0 and r["src"] == "civil"]
     for r in train:
-        if r["label"] == 1 and rng.random() < 0.3:
+        # perturb BOTH classes at the same rate: perturbing only toxic rows teaches "weird characters = toxic"
+        if r["src"] == "civil" and rng.random() < 0.3:
             r["text"] = evade(r["text"], rng)
     train += [{"text": weird_spacing(r["text"], rng), "label": 0} for r in rng.sample(benign, 1500)]
     rng.shuffle(train)
