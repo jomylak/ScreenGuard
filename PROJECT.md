@@ -24,7 +24,7 @@ Local PC with an RTX 3080 Ti (12GB VRAM). Use fp16. Keep resource use modest (se
 4. **Main model**
    - distilroberta-base, max_len 128, fp16, 2 epochs, batch 32, trained on clean plus augmented data.
    - Add a text normalization step (Unicode NFKC, strip zero-width characters) before tokenizing, and report results with and without it.
-5. **Evaluation** (`results.md`)
+5. **Evaluation** (`results/results.md`)
    - One table: precision, recall and F1 for word list, plain model and augmented model, on the clean test set, the evaded test set and the hard-negatives set (false positive rate).
    - Latency: ms per message at batch size 1 and 32, on GPU and on CPU.
 
@@ -45,7 +45,7 @@ Local PC with an RTX 3080 Ti (12GB VRAM). Use fp16. Keep resource use modest (se
 ## Out of scope
 - No real Roblox chat data (not public, and scraping breaks Roblox's rules).
 - No grooming detector.
-- Never quote numbers that weren't measured. `results.md` is the only source for resume numbers.
+- Never quote numbers that weren't measured. `results/results.md` is the only source for resume numbers.
 
 ## Limits (don't crash the PC)
 - Training uses roughly 3 to 5 GB of VRAM at batch 32 with fp16. Lower the batch to 16 if VRAM runs out.
@@ -55,5 +55,5 @@ Local PC with an RTX 3080 Ti (12GB VRAM). Use fp16. Keep resource use modest (se
 
 ## Deliverables
 - `train.py`, `evade.py`, `eval.py`, `screen_filter.py`
-- `results.md` with the tables above
+- `results/results.md` with the tables above
 - README with setup, results and a short demo GIF of the overlay

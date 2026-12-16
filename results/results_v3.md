@@ -1,6 +1,6 @@
 # Results v3
 
-Same test sets as results.md (clean 4000 rows balanced; evaded = toxic rows perturbed; sym-evaded = all rows perturbed; hardneg 250 gaming phrases; gaming = 140 hand-written lines). F1 with bootstrap 95% CI (1000 resamples, seed 42, paired across models). Detoxify = unitary/toxic-bert, `toxic` sigmoid > 0.5, max_len 128. v3 = trained on data/train_v3.jsonl (60k toxic + 60k benign Civil Comments + gaming rows); aug: 30% perturbed both classes, 10% OCR noise, 30% `Name: ` prefix.
+Same test sets as results/results.md (clean 4000 rows balanced; evaded = toxic rows perturbed; sym-evaded = all rows perturbed; hardneg 250 gaming phrases; gaming = 140 hand-written lines). F1 with bootstrap 95% CI (1000 resamples, seed 42, paired across models). Detoxify = unitary/toxic-bert, `toxic` sigmoid > 0.5, max_len 128. v3 = trained on data/train_v3.jsonl (60k toxic + 60k benign Civil Comments + gaming rows); aug: 30% perturbed both classes, 10% OCR noise, 30% `Name: ` prefix.
 
 ## Main table
 

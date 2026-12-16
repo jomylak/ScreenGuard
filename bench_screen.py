@@ -1,7 +1,7 @@
 """Benchmark the screen_filter pipeline against mock_chat.py (synthetic chat with ground truth).
 
 One command:  DISPLAY=:0 .venv-screen/bin/python bench_screen.py --model checkpoints/aug_norm
-Writes results_screen.md. Capture is the mock widget's own render() (mss returns black under WSLg, see md header).
+Writes results/results_screen.md. Capture is the mock widget's own render() (mss returns black under WSLg, see md header).
 Masks are the pipeline's output boxes, matched to ground-truth lines by geometry + time (no visual overlay is used).
 """
 import argparse
@@ -159,10 +159,10 @@ def main():
     ap.add_argument("--legacy", action="store_true", help="old pipeline (full OCR every frame, no prefix strip/merge, no scroll compensation)")
     ap.add_argument("--fps", type=float, default=8, help="max capture rate; actual rate is limited by OCR")
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--gif", default="demo.gif")
+    ap.add_argument("--gif", default="media/demo.gif")
     ap.add_argument("--gif-frames", type=int, default=40)
     ap.add_argument("--workdir", default=os.environ.get("TMPDIR", "/tmp"))
-    ap.add_argument("--out", default="results_screen.md")
+    ap.add_argument("--out", default="results/results_screen.md")
     args = ap.parse_args()
     app = QtWidgets.QApplication([])
     platform_name = app.platformName()

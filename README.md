@@ -5,12 +5,14 @@ A toxic-chat classifier built to catch what word-list filters miss: filter-evasi
 **Status:** classifier trained and evaluated; screen layer built and benchmarked on a synthetic chat feed. **Not yet tested:** real screen capture (`mss`), the click-through overlay on a real display, and Windows. No real Roblox chat is used anywhere (see [PROJECT.md](PROJECT.md)).
 
 ## Demo
-![demo](demo.gif)
+![demo](media/demo_side_by_side.gif)
 
-[`demo.mp4`](demo.mp4) is a 45 s recording of `demo_chat.py`: raw feed on the left, filtered feed on the right. Synthetic chat only. The GIF is a short, choppy sample of the benchmark run.
+Left: the raw feed (what players see). Right: the same messages after OCR + classifier, with flagged lines blacked out. Synthetic chat only, recorded from `demo_chat.py` on a GPU that was otherwise idle.
+
+[`demo.mp4`](media/demo.mp4) is the full-speed 40 s recording (30 fps); the GIF above is a 16 s, 10 fps excerpt of it. In this recording the mask appeared a median 290 ms after a line showed up (p95 1.7 s, n = 34 masked lines), and one line took 13.9 s. 34 of 61 lines were blocked. Some toxic lines stay unmasked (for example, obfuscated threats such as "i know wher3 y0u live"), and that is visible in the video.
 
 ## Results
-Every number below is copied from a results file. Full tables with confidence intervals are in [`results_v3.md`](results_v3.md); screen layer in [`results_screen.md`](results_screen.md); wrapped messages in [`results_wrapped.md`](results_wrapped.md).
+Every number below is copied from a results file. Full tables with confidence intervals are in [`results_v3.md`](results/results_v3.md); screen layer in [`results_screen.md`](results/results_screen.md); wrapped messages in [`results_wrapped.md`](results/results_wrapped.md).
 
 **Classifier** (DistilRoBERTa, fp16; 4,000-row balanced Civil Comments test set; F1 with 95% bootstrap CI)
 
@@ -33,14 +35,14 @@ Every number below is copied from a results file. Full tables with confidence in
 | Per-frame latency, p50 / p95 | about 115 ms / about 297 ms |
 | Mask aligned with its line | 99-100% |
 
-**Wrapped messages** (`test_wrapped.py`, rendered frames, n = 23 toxic / 30 evaded / 37 benign wrapped messages): grouping continuation lines raised fully masked toxic messages from 34.8% to 82.6% and evaded from 26.7% to 70.0%; see `results_wrapped.md` for the cost.
+**Wrapped messages** (`test_wrapped.py`, rendered frames, n = 23 toxic / 30 evaded / 37 benign wrapped messages): grouping continuation lines raised fully masked toxic messages from 34.8% to 82.6% and evaded from 26.7% to 70.0%; see `results/results_wrapped.md` for the cost.
 
 ### What the numbers do not show
 - **Higher false positives than a word list or Detoxify on ordinary text:** 13% of benign Civil Comments rows are flagged (word list 6.2%, Detoxify 1.9%). The model trades precision for recall.
 - **Gaming slang:** 17-19% of benign gaming lines are blocked in the screen benchmark, and the model is not better than the word list on gaming false positives (7-9% vs 6% on the hand-written set).
 - **Third-party obfuscation (Jigsaw+VIPER, 100% of characters corrupted):** F1 is 0.54 on the accent-style set (eces) but only 0.24 and 0.22 on the other two (dces, LEGIT). The eces gain comes from the accent-folding normalization, not the training: a plain fine-tune with the same normalization scores 0.56 there.
 - **OLID tweets and ToxiGen:** F1 0.71 and 0.58 with false-positive rates of 14% and 25%; the model is only marginally better than the plain fine-tune there.
-- **Shortcut found and fixed:** perturbing only toxic training rows made the first augmented model flag 78% of benign obfuscated text; perturbing both classes brought it to 16%. The old models are kept in `results.md` for comparison.
+- **Shortcut found and fixed:** perturbing only toxic training rows made the first augmented model flag 78% of benign obfuscated text; perturbing both classes brought it to 16%. The old models are kept in `results/results.md` for comparison.
 - The screen benchmark is synthetic, grabs the window's own pixels (not `mss`), and does not draw the overlay.
 
 ## Method
@@ -59,7 +61,7 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt
 python data.py && python data_v3.py                    # builds data/ (gitignored)
 python train.py --name v3_plain --train-file train_v3
 python train.py --name v3_aug_norm --train-file train_v3 --augment --normalize
-python eval_v3.py                                      # writes results_v3.md
+python eval_v3.py                                      # writes results/results_v3.md
 ```
 Checkpoints and data are not committed.
 

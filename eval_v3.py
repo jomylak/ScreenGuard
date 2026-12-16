@@ -1,4 +1,4 @@
-"""v3 evaluation: word list, Detoxify (unitary/toxic-bert), v2, v3 models; bootstrap CIs; latency. Writes results_v3.md/.json.
+"""v3 evaluation: word list, Detoxify (unitary/toxic-bert), v2, v3 models; bootstrap CIs; latency. Writes results/results_v3.md/.json.
 Test sets are generated exactly as in eval.py (same seed/order). No threshold or setting is chosen here (v3 threshold comes from val, in run.json)."""
 import json
 import multiprocessing
@@ -139,12 +139,12 @@ for d in ["cuda", "cpu"]:
     for bs in [1, 32]:
         lat[f"{d} bs={bs}"] = latency(fn, texts, bs, 50 if d == "cuda" else 15, d)
         print(d, bs, lat[f"{d} bs={bs}"], flush=True)
-json.dump({"results": results, "seeds": seeds, "latency": lat, "v3_threshold": thr}, open("results_v3.json", "w"), indent=1, default=float)
+json.dump({"results": results, "seeds": seeds, "latency": lat, "v3_threshold": thr}, open("results/results_v3.json", "w"), indent=1, default=float)
 
 f = lambda x: f"{x:.3f}"
 ci = lambda d: f"{f(d['f1'])} [{f(d['ci'][0])}, {f(d['ci'][1])}]"
 md = ["# Results v3", "",
-      f"Same test sets as results.md (clean {len(test)} rows balanced; evaded = toxic rows perturbed; sym-evaded = all rows perturbed; hardneg {len(hn)} gaming phrases; gaming = 140 hand-written lines). "
+      f"Same test sets as results/results.md (clean {len(test)} rows balanced; evaded = toxic rows perturbed; sym-evaded = all rows perturbed; hardneg {len(hn)} gaming phrases; gaming = 140 hand-written lines). "
       "F1 with bootstrap 95% CI (1000 resamples, seed 42, paired across models). Detoxify = unitary/toxic-bert, `toxic` sigmoid > 0.5, max_len 128. "
       "v3 = trained on data/train_v3.jsonl (60k toxic + 60k benign Civil Comments + gaming rows); aug: 30% perturbed both classes, 10% OCR noise, 30% `Name: ` prefix.", "",
       "## Main table", "", "| Model | Clean F1 [95% CI] | Sym-evaded F1 [95% CI] | Gaming F1 [95% CI] | Gaming FPR | Hard-neg FPR | Clean FPR |", "|---|---|---|---|---|---|---|"]
@@ -164,5 +164,5 @@ if seeds:
     md.append(f"| mean +- std (n={len(seeds)}) | {a('clean').mean():.3f} +- {a('clean').std(ddof=1) if len(seeds) > 1 else 0:.3f} | {a('evaded_sym').mean():.3f} +- {a('evaded_sym').std(ddof=1) if len(seeds) > 1 else 0:.3f} |")
 md += ["", "## Latency (v3_aug_norm, ms per message, distinct messages; fp16 GPU / fp32 CPU, includes normalize + tokenize)", "", "| Setting | ms/message |", "|---|---|"]
 md += [f"| {k} | {v:.2f} |" for k, v in lat.items()]
-open("results_v3.md", "w").write("\n".join(md) + "\n")
-print("wrote results_v3.md")
+open("results/results_v3.md", "w").write("\n".join(md) + "\n")
+print("wrote results/results_v3.md")
