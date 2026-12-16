@@ -1,4 +1,4 @@
-"""Screen layer: capture -> frame-diff skip -> PaddleOCR -> classifier -> black-box overlay.
+"""Screen layer: capture -> frame-diff skip -> RapidOCR -> classifier -> black-box overlay.
 
 Headless core (any OS):   python screen_filter.py --image shot.png
 Live overlay (Windows):   python screen_filter.py --live [--model path\\to\\aug_norm]
@@ -12,7 +12,6 @@ import time
 import cv2
 import numpy as np
 
-os.environ.setdefault("PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK", "True")
 STAGES = ("capture", "ocr", "classify", "draw")
 
 
@@ -72,17 +71,24 @@ def load_classifier(path, device=None):
     return predict
 
 
-def load_ocr(det="PP-OCRv5_mobile_det", rec="PP-OCRv5_mobile_rec"):  # mobile models: the default server ones take ~7 s/frame on CPU
-    from paddleocr import PaddleOCR
+def load_ocr(side=1280):
+    """RapidOCR PP-OCRv5 mobile: torch on GPU if available (~100 ms), else onnxruntime CPU (~600 ms). No angle classifier."""
+    import torch
+    from rapidocr import EngineType, ModelType, OCRVersion, RapidOCR
 
-    ocr = PaddleOCR(device="cpu", cpu_threads=4, enable_mkldnn=False,  # oneDNN crashes on paddle 3.3
-                    text_detection_model_name=det, text_recognition_model_name=rec,
-                    use_doc_orientation_classify=False,
-                    use_doc_unwarping=False, use_textline_orientation=False)
+    gpu = torch.cuda.is_available()
+    eng = EngineType.TORCH if gpu else EngineType.ONNXRUNTIME
+    p = {"Det.engine_type": eng, "Rec.engine_type": eng, "Det.ocr_version": OCRVersion.PPOCRV5, "Rec.ocr_version": OCRVersion.PPOCRV5,
+         "Det.model_type": ModelType.MOBILE, "Rec.model_type": ModelType.MOBILE, "Det.limit_side_len": side, "Det.limit_type": "max"}
+    p["EngineConfig.torch.use_cuda" if gpu else "EngineConfig.onnxruntime.intra_op_num_threads"] = True if gpu else 4
+    ocr = RapidOCR(params=p)
 
     def read(frame_bgr):
-        res = ocr.predict(frame_bgr)[0]
-        return [(t, tuple(int(v) for v in b)) for t, b in zip(res["rec_texts"], res["rec_boxes"]) if t.strip()]
+        r = ocr(frame_bgr, use_cls=False)
+        if r.txts is None:
+            return []
+        return [(t, (int(b[:, 0].min()), int(b[:, 1].min()), int(b[:, 0].max()), int(b[:, 1].max())))
+                for t, b in zip(r.txts, r.boxes) if t.strip()]
 
     return read
 
