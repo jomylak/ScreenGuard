@@ -17,6 +17,18 @@ rng = random.Random(SEED)
 evaded = [{**r, "text": evade(r["text"], rng) if r["label"] == 1 else r["text"]} for r in test]
 sets = {"clean": test, "evaded": evaded, "hardneg": hn}
 
+# --- independent sets (never trained on, different generators/domains) ---
+from datasets import load_dataset
+g = json.load(open("gaming_test.json"))
+gaming = [{"text": t, "label": 0} for t in g["benign"]] + [{"text": t, "label": 1} for t in g["toxic"]]
+olid = [{"text": r["text"], "label": r["label"]} for r in load_dataset("cardiffnlp/tweet_eval", "offensive", split="test")]
+tg = [{"text": r["text"], "label": int(r["toxicity_human"] >= 3)} for r in load_dataset("toxigen/toxigen-data", "annotated", split="test")]
+viper = load_dataset("dvsth/LEGIT-VIPER-Jigsaw-Toxic-Comment-Perturbed")  # third-party perturbation generators
+vp = lambda k: [{"text": r["corrupted"], "label": int(any(r[c] for c in ["toxic", "severe_toxic", "obscene", "threat", "insult", "identity_hate"]))} for r in viper[k]]
+ext = {"gaming (hand-written)": gaming, "OLID tweets": olid, "ToxiGen": tg,
+       "Jigsaw+VIPER (eces)": vp("eces_100"), "Jigsaw+VIPER (dces)": vp("dces_100"), "Jigsaw+LEGIT": vp("legit_100")}
+sets.update(ext)
+
 profanity.load_censor_words()
 wordlist = lambda texts: [int(profanity.contains_profanity(t)) for t in texts]
 
@@ -48,19 +60,20 @@ def score(pred_fn, name):
             row[sname] = {"fpr": sum(p) / len(p)}
         else:
             pr, rc, f1, _ = precision_recall_fscore_support(gold, p, average="binary", zero_division=0)
-            row[sname] = {"p": pr, "r": rc, "f1": f1}
+            neg = [x for x, y in zip(p, gold) if y == 0]
+            row[sname] = {"p": pr, "r": rc, "f1": f1, "fpr": sum(neg) / len(neg)}
     return row
 
 
 def latency(pred_fn, dev, texts, bs, n_batches=20):
-    batch = texts[:bs]
-    for _ in range(3):
-        pred_fn(batch, bs)
+    batches = [texts[i * bs:(i + 1) * bs] for i in range(n_batches + 3)]
+    for b in batches[:3]:
+        pred_fn(b, bs)
     if dev == "cuda":
         torch.cuda.synchronize()
     t = time.perf_counter()
-    for _ in range(n_batches):
-        pred_fn(batch, bs)
+    for b in batches[3:]:
+        pred_fn(b, bs)
     if dev == "cuda":
         torch.cuda.synchronize()
     return (time.perf_counter() - t) / n_batches / bs * 1000  # ms per message
@@ -79,7 +92,7 @@ texts = [r["text"] for r in test]
 for dev in ["cuda", "cpu"]:
     fn = make_model("aug_norm", True, dev)
     for bs in [1, 32]:
-        lat[f"{dev} bs={bs}"] = latency(fn, dev, texts, bs, 20 if dev == "cuda" else 5)
+        lat[f"{dev} bs={bs}"] = latency(fn, dev, texts, bs, 50 if dev == "cuda" else 10)
         print(dev, bs, lat[f"{dev} bs={bs}"], flush=True)
 lat["wordlist bs=1 cpu"] = latency(lambda t, bs: wordlist(t), "cpu", texts, 1, 200)
 
@@ -90,6 +103,12 @@ md = ["# Results", "", f"Test set: {len(test)} Civil Comments rows (balanced). E
 for label, r in results.items():
     md.append(f"| {label} | {f(r['clean']['p'])} | {f(r['clean']['r'])} | {f(r['clean']['f1'])} | {f(r['evaded']['p'])} | "
               f"{f(r['evaded']['r'])} | {f(r['evaded']['f1'])} | {f(r['hardneg']['fpr'])} |")
+md += ["", "## Independent sets (no retraining; F1, plus false-positive rate on non-toxic rows)", "",
+       "Gaming = 140 hand-written lines (100 benign, 40 toxic). OLID = tweets. ToxiGen = implicit hate (toxicity_human >= 3). "
+       "Jigsaw+VIPER/LEGIT = Jigsaw comments perturbed by third-party generators (100% corrupted).", "",
+       "| Model | " + " | ".join(f"{k} F1 / FPR" for k in ext) + " |", "|---|" + "---|" * len(ext)]
+for label, r in results.items():
+    md.append(f"| {label} | " + " | ".join(f"{f(r[k]['f1'])} / {f(r[k]['fpr'])}" for k in ext) + " |")
 md += ["", "## Latency (ms per message, `aug_norm` model, fp16 on GPU / fp32 on CPU)", "", "| Setting | ms/message |", "|---|---|"]
 md += [f"| {k} | {v:.2f} |" for k, v in lat.items()]
 open("results.md", "w").write("\n".join(md) + "\n")
